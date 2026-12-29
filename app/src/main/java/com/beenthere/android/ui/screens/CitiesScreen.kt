@@ -1,35 +1,52 @@
 package com.beenthere.android.ui.screens
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.beenthere.android.R
 import com.beenthere.android.data.Place
 import com.beenthere.android.ui.PlaceViewModel
 import com.beenthere.android.utils.LocationUtils
 
+private data class CityDisplayItem(
+    val place: Place,
+    val flag: String,
+    val normalizedCountry: String,
+)
+
 @Composable
 fun CitiesScreen(viewModel: PlaceViewModel) {
-    val context = androidx.compose.ui.platform.LocalContext.current
     val places by viewModel.allPlaces.collectAsStateWithLifecycle()
-    // Observe country boundaries to trigger recomposition when metadata is loaded
+    // Observe country boundaries so flag & country display names refresh once metadata loads
     val metadata by viewModel.countryBoundaries.collectAsStateWithLifecycle()
 
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        val window = (context as? android.app.Activity)?.window
-        window?.let {
-            androidx.core.view.WindowCompat.getInsetsController(it, it.decorView)
-                .show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+    val cityItems = remember(places, metadata) {
+        places.map { place ->
+            CityDisplayItem(
+                place = place,
+                flag = LocationUtils.getFlagEmoji(place.countryName),
+                normalizedCountry = LocationUtils.normalizeCountryName(place.countryName),
+            )
         }
     }
 
@@ -37,56 +54,75 @@ fun CitiesScreen(viewModel: PlaceViewModel) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Visited Cities",
-                fontSize = 24.sp,
+                text = stringResource(R.string.visited_cities_title),
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = places.size.toString(),
-                fontSize = 24.sp,
+                text = cityItems.size.toString(),
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                color = Color.Gray.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             )
         }
 
-        LazyColumn(modifier = Modifier.weight(1f)) {
-            items(places, key = { "${it.id}_${metadata?.size ?: 0}" }) { place ->
-                CityItem(place)
-                HorizontalDivider(color = Color.LightGray)
+        if (cityItems.isEmpty()) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.empty_cities),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+            }
+        } else {
+            LazyColumn(modifier = Modifier.weight(1f)) {
+                items(cityItems, key = { it.place.id }) { item ->
+                    CityItem(item)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
             }
         }
     }
 }
 
 @Composable
-fun CityItem(place: Place) {
+private fun CityItem(item: CityDisplayItem) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = LocationUtils.getFlagEmoji(place.countryName),
+            text = item.flag,
             fontSize = 24.sp,
-            modifier = Modifier.padding(end = 16.dp)
+            modifier = Modifier.padding(end = 16.dp),
         )
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = place.cityName, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(
-                text = LocationUtils.normalizeCountryName(place.countryName),
-                fontSize = 14.sp,
-                color = Color.Gray
+                text = item.place.cityName,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = item.normalizedCountry,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Text(
-            text = place.year.toString(),
-            fontSize = 16.sp,
+            text = item.place.year.toString(),
+            style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Medium,
-            color = Color.DarkGray
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

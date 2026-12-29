@@ -1,20 +1,37 @@
 package com.beenthere.android.ui
 
+import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.StringRes
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.LocationCity
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -23,9 +40,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.beenthere.android.R
 import com.beenthere.android.ui.screens.CitiesScreen
 import com.beenthere.android.ui.screens.CountriesScreen
 import com.beenthere.android.ui.screens.MapScreen
+import com.beenthere.android.ui.theme.BeenThereTheme
 import kotlinx.serialization.Serializable
 
 @Serializable sealed class Screen
@@ -35,30 +54,20 @@ import kotlinx.serialization.Serializable
 
 data class NavigationItem<T : Screen>(
     val route: T,
-    val label: String,
+    @param:StringRes val labelRes: Int,
     val icon: ImageVector,
 )
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = androidx.activity.SystemBarStyle.light(
-                android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT
-            ),
-            navigationBarStyle = androidx.activity.SystemBarStyle.light(
-                android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT
-            )
-        )
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        
-        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = true
-            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
-        }
+        window.isNavigationBarContrastEnforced = false
 
         setContent {
-            BeenThereApp()
+            BeenThereTheme {
+                BeenThereApp()
+            }
         }
     }
 }
@@ -67,51 +76,88 @@ class MainActivity : ComponentActivity() {
 fun BeenThereApp() {
     val navController = rememberNavController()
     val viewModel: PlaceViewModel = viewModel()
-    
-    val navItems = listOf(
-        NavigationItem(MapScreenRoute, "Map", Icons.Default.Map),
-        NavigationItem(CitiesScreenRoute, "Cities", Icons.Default.LocationCity),
-        NavigationItem(CountriesScreenRoute, "Countries", Icons.Default.Public)
-    )
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val navItems = remember {
+        listOf(
+            NavigationItem(MapScreenRoute, R.string.nav_map, Icons.Default.Map),
+            NavigationItem(CitiesScreenRoute, R.string.nav_cities, Icons.Default.LocationCity),
+            NavigationItem(CountriesScreenRoute, R.string.nav_countries, Icons.Default.Public),
+        )
+    }
+
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = navBackStackEntry?.destination
+    val isMapScreen = currentDestination?.hierarchy?.any { it.hasRoute(MapScreenRoute::class) } != false
+    val isDarkTheme = isSystemInDarkTheme()
+    val view = LocalView.current
+
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            // OSM Mapnik tiles are always light, so keep status bar icons dark on the map screen
+            controller.isAppearanceLightStatusBars = if (isMapScreen) true else !isDarkTheme
+            controller.isAppearanceLightNavigationBars = !isDarkTheme
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.uiMessages.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            NavigationBar(containerColor = Color.White) {
-                val navBackStackEntry by navController.currentBackStackEntryAsState()
-                val currentDestination = navBackStackEntry?.destination
-                
-                navItems.forEach { item ->
+            NavigationBar {
+                navItems.forEach { (route, labelRes, icon) ->
+                    val label = stringResource(labelRes)
                     NavigationBarItem(
-                        icon = { Icon(item.icon, contentDescription = null) },
-                        label = { Text(item.label) },
-                        selected = currentDestination?.hierarchy?.any { it.hasRoute(item.route::class) } == true,
+                        icon = { Icon(icon, contentDescription = null) },
+                        label = { Text(label) },
+                        selected = currentDestination?.hierarchy?.any { it.hasRoute(route::class) } == true,
                         onClick = {
-                            navController.navigate(item.route) {
+                            navController.navigate(route) {
                                 popUpTo(navController.graph.findStartDestination().id) {
                                     saveState = true
                                 }
                                 launchSingleTop = true
                                 restoreState = true
                             }
-                        }
+                        },
                     )
                 }
             }
-        }
+        },
     ) { innerPadding ->
         NavHost(navController, startDestination = MapScreenRoute) {
             composable<MapScreenRoute> {
-                Box(modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())) {
+                val bottomPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding())
+                Box(
+                    modifier = Modifier
+                        .padding(bottomPadding)
+                        .consumeWindowInsets(bottomPadding),
+                ) {
                     MapScreen(viewModel)
                 }
             }
             composable<CitiesScreenRoute> {
-                Box(modifier = Modifier.padding(innerPadding)) {
+                Box(
+                    modifier = Modifier
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding),
+                ) {
                     CitiesScreen(viewModel)
                 }
             }
             composable<CountriesScreenRoute> {
-                Box(modifier = Modifier.padding(innerPadding)) {
+                Box(
+                    modifier = Modifier
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding),
+                ) {
                     CountriesScreen(viewModel)
                 }
             }
