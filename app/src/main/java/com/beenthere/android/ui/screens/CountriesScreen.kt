@@ -1,6 +1,5 @@
 package com.beenthere.android.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.beenthere.android.R
 import com.beenthere.android.ui.PlaceViewModel
+import com.beenthere.android.ui.components.ListScreenHeader
 import com.beenthere.android.utils.LocationUtils
 
 data class CountryStat(
@@ -55,23 +55,12 @@ fun CountriesScreen(viewModel: PlaceViewModel) {
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.visited_countries_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = countryStats.size.toString(),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            )
-        }
+        ListScreenHeader(
+            title = stringResource(R.string.visited_countries_title),
+            count = countryStats.size,
+            canExport = places.isNotEmpty(),
+            viewModel = viewModel,
+        )
 
         if (countryStats.isEmpty()) {
             Box(

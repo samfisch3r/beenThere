@@ -36,4 +36,26 @@
         <item quantity="one">%1$d city</item>
         <item quantity="other">%1$d cities</item>
     </plurals>
+
+    <!-- Backup Export / Import -->
+    <string name="more_options">More options</string>
+    <string name="export_backup">Export backup…</string>
+    <string name="import_backup">Import backup…</string>
+    <plurals name="export_success">
+        <item quantity="one">Exported %1$d place</item>
+        <item quantity="other">Exported %1$d places</item>
+    </plurals>
+    <string name="export_empty">No places to export</string>
+    <string name="export_failed">Failed to export backup</string>
+    <plurals name="import_success">
+        <item quantity="one">Imported %1$d place</item>
+        <item quantity="other">Imported %1$d places</item>
+    </plurals>
+    <plurals name="import_success_with_skipped">
+        <item quantity="one">Imported %1$d place (%2$d already saved)</item>
+        <item quantity="other">Imported %1$d places (%2$d already saved)</item>
+    </plurals>
+    <string name="import_all_duplicates">All places in backup are already saved</string>
+    <string name="import_empty">Backup file contains no valid places</string>
+    <string name="import_failed">Could not read backup file</string>
 </resources>

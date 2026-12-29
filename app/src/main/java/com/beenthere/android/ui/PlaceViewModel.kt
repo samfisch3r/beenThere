@@ -1,11 +1,14 @@
 package com.beenthere.android.ui
 
 import android.app.Application
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.beenthere.android.R
 import com.beenthere.android.data.AppDatabase
 import com.beenthere.android.data.Place
+import com.beenthere.android.data.PlaceBackupCodec
 import com.beenthere.android.data.PlaceRepository
 import com.beenthere.android.ui.models.CountryBoundary
 import com.beenthere.android.ui.models.PhotonFeature
@@ -210,6 +213,63 @@ class PlaceViewModel(application: Application) : AndroidViewModel(application) {
 
     fun delete(place: Place) = viewModelScope.launch {
         repository.delete(place)
+    }
+
+    fun exportBackup(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
+        val context = getApplication<Application>()
+        try {
+            val places = repository.getAllPlacesOnce()
+            if (places.isEmpty()) {
+                notifyMessage(context.getString(R.string.export_empty))
+                return@launch
+            }
+            val payload = PlaceBackupCodec.encode(places)
+            val outputStream = context.contentResolver.openOutputStream(uri)
+                ?: throw IllegalStateException("Unable to open output stream for $uri")
+            outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
+                writer.write(payload)
+            }
+            notifyMessage(context.resources.getQuantityString(R.plurals.export_success, places.size, places.size))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to export backup", e)
+            notifyMessage(context.getString(R.string.export_failed))
+        }
+    }
+
+    fun importBackup(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
+        val context = getApplication<Application>()
+        try {
+            val inputStream = context.contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("Unable to open input stream for $uri")
+            val jsonText = inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val existingPlaces = repository.getAllPlacesOnce()
+            val plan = PlaceBackupCodec.decodeAndPlanImport(jsonText, existingPlaces)
+
+            if (plan.newPlaces.isNotEmpty()) {
+                repository.insertAll(plan.newPlaces)
+            }
+
+            val added = plan.newPlaces.size
+            val skipped = plan.skippedDuplicates
+            val message = when {
+                added > 0 && skipped > 0 ->
+                    context.resources.getQuantityString(R.plurals.import_success_with_skipped, added, added, skipped)
+                added > 0 ->
+                    context.resources.getQuantityString(R.plurals.import_success, added, added)
+                skipped > 0 ->
+                    context.getString(R.string.import_all_duplicates)
+                else ->
+                    context.getString(R.string.import_empty)
+            }
+            notifyMessage(message)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to import backup", e)
+            notifyMessage(context.getString(R.string.import_failed))
+        }
     }
 
     companion object {
